@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+   <head>
+      <meta charset="UTF-8">
+      <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+      <title>CelsiusNet - Dante Tyler</title>
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <link rel="stylesheet" href="../../styles.css">
+      <link rel="icon" type="image/png" href="../../Assets/pfp.png">
+   </head>
+   <body class="projectPage">
+      <div class="pageContents">
+         <div class="pageHead">
+            <table class="navTable" cellpadding="0" cellspacing="0" border="0">
+               <tr>
+                  <td class="navCell">
+                     <a href="../../index.html" class="headBtn">PORTFOLIO</a>
+                  </td>
+                  <td class="navCell">
+                     <a href="../../projects.html" class="headBtn">PROJECTS</a>
+                  </td>
+                  <td class="navCell">
+                     <a href="https://github.com/halocelsius" class="headBtn">GITHUB</a>
+                  </td>
+               </tr>
+            </table>
+         </div>
+         <div class="pageBody projectPageBody">
+            <div class="panel projectHero">
+               <p class="name-text-middle">CelsiusNet</p>
+               <p class="projectLead">
+                  CelsiusNet is a C++ networking library I built after being given an
+                  open-ended research assignment at AIE. I wanted to make
+                  something I would genuinely use and I was already interested
+                  in networking, building my own packet-based UDP layer felt like the
+                  obvious choice. : p
+               </p>
+               <p class="projectMeta">
+                  2026 &nbsp;|&nbsp; C++20 LIBRARY &nbsp;|&nbsp; COMPLETE
+               </p>
+            </div>
+            <div class="panel projectWidePanel">
+               <p class="projectSectionTitle">How It Works</p>
+               <table class="docFlowTable" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                     <td class="docFlowNumber">1</td>
+                     <td class="docFlowText">
+                        Your game creates a packet object and places it into the host's
+                        outgoing queue.
+                     </td>
+                  </tr>
+                  <tr>
+                     <td class="docFlowNumber">2</td>
+                     <td class="docFlowText">
+                        The sending thread then serializes that packet into a
+                        <code class="inlineCode">CelsiusStream</code>, and sends the resulting data through WinSock
+                     </td>
+                  </tr>
+                  <tr>
+                     <td class="docFlowNumber">3</td>
+                     <td class="docFlowText">
+                        The receiving thread reads the header, updates reliability state,
+                        rejects duplicate packets, and asks the packet factory to create
+                        the matching packet type.
+                     </td>
+                  </tr>
+                  <tr>
+                     <td class="docFlowNumber">4</td>
+                     <td class="docFlowText">
+                        The payload is then deserialized and placed into a thread-safe incoming
+                        queue.
+                     </td>
+                  </tr>
+                  <tr>
+                     <td class="docFlowNumber">5</td>
+                     <td class="docFlowText">
+                        Calling <code class="inlineCode">Tick()</code> on the main thread
+                        drains that queue and calls each packet's
+                        <code class="inlineCode">Handle()</code> function.
+                     </td>
+                  </tr>
+               </table>
+               <p class="docPath">
+                  PACKET -&gt; SERIALIZE -&gt; UDP -&gt; FACTORY -&gt; QUEUE -&gt; HANDLE
+               </p>
+            </div>
+            <div class="panel projectCodePanel">
+               <p class="projectSectionTitle">Starting a Host</p>
+               <p class="projectText">
+                  A host can act as either a server or a client. A server binds its UDP
+                  socket to the set address, while a client uses that address as its
+                  destination. The send and receive loops run on their own
+                  <code class="inlineCode">std::jthread</code>, while
+                  <code class="inlineCode">Tick()</code> stays under the application's
+                  flow and control!
+               </p>
+
+               <!-- Lord help us all -->
+
+               <pre class="codeBlock"><code><span class="codeType">CelsiusHost</span> host(<span class="codeLiteral">true</span>, <span class="codeLiteral">true</span>, <span class="codeKeyword">this</span>);
+
+host.<span class="codeFunction">SetIPv4</span>(<span class="codeString">L"127.0.0.1"</span>);
+host.<span class="codeFunction">SetHostPort</span>(<span class="codeNumber">7777</span>);
+
+<span class="codeKeyword">if</span> (host.<span class="codeFunction">Initialize</span>() == <span class="codeNumber">0</span>) {
+    host.<span class="codeFunction">DetachReceiver</span>();
+    host.<span class="codeFunction">DetachSender</span>();
+}
+
+<span class="codeKeyword">while</span> (running) {
+    host.<span class="codeFunction">Tick</span>();
+}</code></pre>
+            </div>
+            <div class="panel projectCodePanel">
+               <p class="projectSectionTitle">Defining a Packet</p>
+               <p class="projectText">
+                  Every packet derives from
+                  <code class="inlineCode">CelsiusPacket</code>. The
+                  <code class="inlineCode">PACKET_TYPE</code> macro assigns an ID
+                  and automatically registers a constructor with
+                  <code class="inlineCode">CelsiusFactory</code>. This lets the receiver
+                  turn the packet ID from the wire back into the correct C++ class later on
+               </p>
+               <pre class="codeBlock"><code><span class="codeKeyword">class</span> <span class="codeType">MessagePacket</span> : <span class="codeKeyword">public</span> <span class="codeType">CelsiusPacket</span> {
+<span class="codeKeyword">public</span>:
+    <span class="codeMacro">PACKET_TYPE</span>(MessagePacket, <span class="codeNumber">4</span>);
+
+    <span class="codeType">std::string</span> message;
+
+    <span class="codeType">void</span> <span class="codeFunction">Write</span>(<span class="codeType">CelsiusStream</span>&amp; stream) <span class="codeKeyword">override</span> {
+        stream.<span class="codeFunction">WriteData</span>&lt;<span class="codeType">std::string</span>&gt;(message);
+    }
+
+    <span class="codeType">void</span> <span class="codeFunction">Read</span>(<span class="codeType">CelsiusStream</span>&amp; stream) <span class="codeKeyword">override</span> {
+        message = stream.<span class="codeFunction">ReadData</span>&lt;<span class="codeType">std::string</span>&gt;();
+    }
+
+    <span class="codeType">void</span> <span class="codeFunction">Handle</span>(<span class="codeType">void</span>* context) <span class="codeKeyword">override</span> {
+        <span class="codeComment">// React to the packet on the main thread.</span>
+    }
+
+    <span class="codeType">void</span> <span class="codeFunction">Reset</span>() <span class="codeKeyword">override</span> {
+        message.<span class="codeFunction">clear</span>();
+    }
+
+    <span class="codeType">bool</span> <span class="codeFunction">IsReliable</span>() <span class="codeKeyword">const override</span> {
+        <span class="codeKeyword">return</span> <span class="codeLiteral">true</span>;
+    }
+};</code></pre>
+               <p class="projectText codeAfterText">
+                  Sending the packet is then just a matter of creating the packet and moving it
+                  into the outgoing queue
+               </p>
+               <pre class="codeBlock codeBlockSmall"><code><span class="codeKeyword">auto</span> packet = std::<span class="codeFunction">make_unique</span>&lt;<span class="codeType">MessagePacket</span>&gt;();
+packet-&gt;message = <span class="codeString">"Hello World"</span>;
+host.<span class="codeFunction">QueueOutgoingPacket</span>(std::<span class="codeFunction">move</span>(packet));</code></pre>
+            </div>
+            <div class="panel projectWidePanel">
+               <p class="projectSectionTitle">Reliable UDP</p>
+               <p class="projectText">
+                  UDP is fast and lightweight, but it does not guarantee that a packet will
+                  arrive, arrive only once, or arrive in order. CelsiusNet keeps UDP as the
+                  transport and adds an optional reliability layer for packets that need
+                  it.
+               </p>
+               <p class="projectText">
+                  Each datagram carries a sequence number, the newest sequence received
+                  from the other peer, and a 32-bit acknowledgement history. Reliable
+                  packets are retained in a resend queue and sent again after
+                  150 ms until the remote acknowledgement removes them.
+                  Duplicate and overly old sequence numbers are discarded.
+               </p>
+               <table class="packetHeaderTable" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                     <th>Field</th>
+                     <th>Size</th>
+                     <th>Purpose</th>
+                  </tr>
+                  <tr>
+                     <td>Sequence</td>
+                     <td>16 bits</td>
+                     <td>Identifies this datagram.</td>
+                  </tr>
+                  <tr>
+                     <td>Latest ACK</td>
+                     <td>16 bits</td>
+                     <td>Newest sequence received from the remote peer.</td>
+                  </tr>
+                  <tr>
+                     <td>ACK mask</td>
+                     <td>32 bits</td>
+                     <td>Reports receipt of the previous 32 sequences.</td>
+                  </tr>
+                  <tr>
+                     <td>Flags</td>
+                     <td>8 bits</td>
+                     <td>Currently only marks reliable packets.</td>
+                  </tr>
+                  <tr>
+                     <td>Packet ID</td>
+                     <td>32 bits</td>
+                     <td>Selects the packet class through the factory.</td>
+                  </tr>
+               </table>
+               <p class="projectText tableAfterText">
+                  This header is 13 bytes, in any given use it's then followed immediately by the serialized
+                  packet payload.
+               </p>
+            </div>
+            <div class="panel projectCodePanel">
+               <p class="projectSectionTitle">Bit Packing</p>
+               <p class="projectText">
+                  My <code class="inlineCode">CelsiusStream</code> can write ordinary
+                  trivially-copyable values, strings, or a chosen number of bits from an
+                  integral value. This is useful for small game-state fields that do not
+                  need an entire byte or integer.
+               </p>
+               <pre class="codeBlock codeBlockSmall"><code><span class="codeComment">// 3 bits allow values from 0 to 7.</span>
+stream.<span class="codeFunction">WriteBits</span>&lt;<span class="codeType">uint8_t</span>&gt;(direction, <span class="codeNumber">3</span>);
+
+<span class="codeComment">// A boolean only needs one bit.</span>
+stream.<span class="codeFunction">WriteBits</span>&lt;<span class="codeType">uint8_t</span>&gt;(isSprinting ? <span class="codeNumber">1</span> : <span class="codeNumber">0</span>, <span class="codeNumber">1</span>);</code></pre>
+               <p class="projectText codeAfterText">
+                  The stream tracks its current bit position and automatically aligns
+                  back to the next byte before reading or writing normal data.
+               </p>
+            </div>
+            <div class="panel projectWidePanel">
+               <p class="projectSectionTitle">What I Learned</p>
+               <p class="projectText">
+                  CelsiusNet gave me a much stronger understanding of what sits beneath
+                  the networking libraries I normally use. I had to think about binary
+                  layouts, serialization, byte and bit alignment, sequence-number
+                  wraparound, acknowledgement windows, duplicate detection, and the
+                  difference between network-thread work and game-thread work.
+               </p>
+               <p class="projectText">
+                  It also taught me a lot about API design. The difficult part was not
+                  simply sending bytes. It was making the system pleasant enough that I
+                  would actually choose to use it in other projects...
+               </p>
+            </div>
+            <div class="panel projectBottomPanel">
+               <table class="projectBottomTable" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                     <td class="projectBottomLeft">
+                        <a href="../../projects.html">Back to Projects</a>
+                     </td>
+                     <td class="projectBottomMiddle">
+                        <a href="https://github.com/halocelsius"
+                           target="_blank"
+                           rel="noopener noreferrer">Source Code</a>
+                     </td>
+                     <td class="projectBottomRight">
+                        <img class="toolIcon"
+                           src="../../Assets/Icons/cpp.png"
+                           width="20"
+                           height="20"
+                           alt="C++"
+                           title="C++">
+                        <img class="toolIcon"
+                           src="../../Assets/Icons/clion.png"
+                           width="20"
+                           height="20"
+                           alt="CLion"
+                           title="CLion">
+                        <img class="toolIcon"
+                           src="../../Assets/Icons/network.png"
+                           width="20"
+                           height="20"
+                           alt="Networking"
+                           title="Networking">
+                        <img class="toolIcon"
+                           src="../../Assets/Icons/git.png"
+                           width="20"
+                           height="20"
+                           alt="Git"
+                           title="Git">
+                     </td>
+                  </tr>
+               </table>
+            </div>
+         </div>
+      </div>
+   </body>
+</html>
