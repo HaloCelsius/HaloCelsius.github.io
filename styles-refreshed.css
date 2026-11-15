@@ -392,12 +392,12 @@ body.projectPage .galleryCaption {
 }
 
 .projectInfoPanel {
-	min-height: 205px;
+	min-height: 135px;
 	padding: 1px 18px 18px 18px;
 }
 
 .projectImagePanel {
-	min-height: 205px;
+	min-height: 105px;
 	padding: 0;
 	text-align: center;
 }
